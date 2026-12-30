@@ -1,0 +1,2089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BLADE BLOOM</title>
+<style>
+  :root {
+    --bg: #120d1d;
+    --panel: rgba(24, 18, 38, 0.88);
+    --panel-border: rgba(255, 182, 213, 0.25);
+    --accent: #ff5e99;
+    --accent2: #ffb86c;
+    --gold: #ffd859;
+    --text: #fff7fb;
+    --muted: #c9b8d4;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    touch-action: none;
+  }
+  #gameCanvas {
+    display: block; width: 100%; height: 100%;
+  }
+  .overlay {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+    z-index: 10; transition: opacity 0.22s ease;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none !important; visibility: hidden; }
+  .overlay.interactive { pointer-events: auto; background: rgba(14, 9, 24, 0.62); backdrop-filter: blur(8px); }
+
+  /* HUD */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 8; pointer-events: none;
+    padding: 12px 16px 0; display: flex; flex-direction: column; gap: 8px;
+  }
+  #hud.hidden { display: none; }
+  .hud-row {
+    display: flex; align-items: center; justify-content: space-between; width: 100%;
+  }
+  .hud-left, .hud-right { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+  .hud-center {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  .pill {
+    background: rgba(20, 14, 34, 0.72); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 14px;
+    display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(6px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(20, 14, 34, 0.75); color: #fff; font-size: 18px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: transform 0.12s, background 0.15s;
+  }
+  .icon-btn:hover { background: rgba(255, 94, 153, 0.35); transform: scale(1.06); }
+  .icon-btn:active { transform: scale(0.94); }
+
+  #hudScore { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+  #hudCombo {
+    font-size: 13px; font-weight: 800; color: var(--gold); min-height: 18px;
+    text-shadow: 0 1px 6px rgba(255, 160, 0, 0.6); transition: transform 0.12s;
+  }
+  .progress-wrap {
+    width: min(420px, 86vw); height: 8px; margin: 0 auto;
+    background: rgba(255,255,255,0.14); border-radius: 999px; overflow: hidden;
+    position: relative; box-shadow: inset 0 1px 3px rgba(0,0,0,0.4);
+  }
+  .progress-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #ff7eb3, #ffd859);
+    transition: width 0.08s linear;
+  }
+  .level-tag {
+    text-align: center; font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.85);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6); letter-spacing: 1px;
+  }
+  #tapHint {
+    position: fixed; bottom: 16%; left: 50%; transform: translateX(-50%);
+    font-size: 18px; font-weight: 800; letter-spacing: 2px; color: #fff;
+    text-shadow: 0 2px 12px rgba(255, 94, 153, 0.8);
+    animation: pulseHint 1.4s ease-in-out infinite; pointer-events: none; z-index: 7;
+  }
+  #tapHint.hidden { display: none; }
+  @keyframes pulseHint {
+    0%, 100% { opacity: 0.45; transform: translateX(-50%) scale(0.96); }
+    50% { opacity: 1; transform: translateX(-50%) scale(1.05); }
+  }
+
+  /* Cards & Menus */
+  .card {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 24px; padding: 24px; width: min(480px, 92vw);
+    max-height: 88vh; overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.55); text-align: center;
+  }
+  .title-logo {
+    font-size: clamp(34px, 7vw, 50px); font-weight: 900; margin: 4px 0 4px;
+    background: linear-gradient(135deg, #fff 0%, #ffb6d5 48%, #ffd859 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    letter-spacing: 2px; filter: drop-shadow(0 4px 16px rgba(255, 94, 153, 0.4));
+  }
+  .subtitle { font-size: 13px; color: var(--muted); margin-bottom: 18px; letter-spacing: 1px; }
+
+  .btn {
+    width: 100%; padding: 14px 18px; border: none; border-radius: 16px;
+    font-size: 16px; font-weight: 800; letter-spacing: 0.8px; cursor: pointer;
+    color: #fff; background: linear-gradient(135deg, #ff5e99, #ff8a5b);
+    box-shadow: 0 8px 22px rgba(255, 94, 153, 0.35);
+    transition: transform 0.12s, filter 0.15s; margin-bottom: 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px) scale(0.98); }
+  .btn.secondary {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: none;
+  }
+  .btn.gold {
+    background: linear-gradient(135deg, #f5af19, #f12711);
+    box-shadow: 0 8px 22px rgba(245, 175, 25, 0.32);
+  }
+  .btn.cyan {
+    background: linear-gradient(135deg, #00c6ff, #0072ff);
+    box-shadow: 0 8px 22px rgba(0, 198, 255, 0.3);
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .btn-row .btn { margin-bottom: 0; }
+
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+  }
+  .lang-btn {
+    padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.1); color: #fff; font-weight: 800; font-size: 13px;
+    cursor: pointer;
+  }
+
+  /* Grids */
+  .skin-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px;
+  }
+  .skin-card {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 16px; padding: 10px; display: flex; flex-direction: column;
+    align-items: center; gap: 6px; transition: border-color 0.15s, transform 0.12s;
+  }
+  .skin-card.equipped { border-color: var(--gold); background: rgba(255, 216, 89, 0.1); }
+  .skin-card canvas { width: 110px; height: 64px; border-radius: 10px; background: rgba(0,0,0,0.24); }
+  .skin-name { font-size: 13px; font-weight: 800; }
+  .skin-btn {
+    width: 100%; padding: 7px 10px; border-radius: 10px; border: none; font-size: 12px;
+    font-weight: 800; cursor: pointer; color: #fff; background: #ff5e99;
+  }
+  .skin-btn.owned { background: rgba(255,255,255,0.16); }
+  .skin-btn.equipped { background: var(--gold); color: #1b1226; }
+  .skin-btn.locked { background: rgba(255,255,255,0.08); color: #9c8ca8; cursor: not-allowed; }
+
+  .world-block {
+    text-align: left; margin-bottom: 14px; padding: 12px; border-radius: 16px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  }
+  .world-title { font-size: 14px; font-weight: 800; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .lvl-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .lvl-btn {
+    padding: 10px 0; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(255, 94, 153, 0.25); color: #fff; font-weight: 800; font-size: 14px;
+    cursor: pointer; transition: transform 0.1s;
+  }
+  .lvl-btn:hover:not(:disabled) { transform: scale(1.06); background: rgba(255, 94, 153, 0.45); }
+  .lvl-btn.done { background: rgba(110, 231, 183, 0.25); border-color: rgba(110, 231, 183, 0.5); }
+  .lvl-btn:disabled { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.3); cursor: not-allowed; }
+
+  .stat-box {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 18px;
+  }
+  .stat-item {
+    background: rgba(255,255,255,0.07); border-radius: 14px; padding: 10px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .stat-val { font-size: 22px; font-weight: 900; color: var(--gold); margin-top: 2px; }
+  .badge {
+    display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px;
+    font-weight: 800; background: rgba(255, 216, 89, 0.18); color: var(--gold);
+    margin-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-row">
+    <div class="hud-left">
+      <button id="btnPause" class="icon-btn" title="Pause">⏸</button>
+      <button id="btnSound" class="icon-btn" title="Sound">🔊</button>
+    </div>
+    <div class="hud-center">
+      <div id="hudScore">0</div>
+      <div id="hudCombo"></div>
+    </div>
+    <div class="hud-right">
+      <div class="pill"><span>🪙</span><span id="hudCoins">0</span></div>
+    </div>
+  </div>
+  <div class="level-tag" id="hudLevelTag">WORLD 1 · LEVEL 1</div>
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+</div>
+
+<div id="tapHint" class="hidden">TAP TO FLIP</div>
+
+<!-- START SCREEN -->
+<div id="screenStart" class="overlay interactive">
+  <div class="card">
+    <div class="top-bar">
+      <div class="pill"><span>🪙</span><span id="menuCoins">0</span></div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="menuSound" class="icon-btn" style="width:34px;height:34px;font-size:15px;">🔊</button>
+        <button id="btnLang" class="lang-btn">EN / 中</button>
+      </div>
+    </div>
+    <div class="title-logo">BLADE BLOOM</div>
+    <div class="subtitle" id="menuSub">ONE-BUTTON FRUIT SLICING</div>
+    <button id="btnPlay" class="btn">🌸 <span data-i18n="play">BLOOM SLICE</span></button>
+    <div class="btn-row">
+      <button id="btnEndless" class="btn cyan">∞ <span data-i18n="endless">ENDLESS</span></button>
+      <button id="btnDaily" class="btn gold">☀ <span data-i18n="daily">DAILY TRIAL</span></button>
+    </div>
+    <div class="btn-row">
+      <button id="btnShop" class="btn secondary">⚔ <span data-i18n="shop">BLADES</span></button>
+      <button id="btnWorlds" class="btn secondary">🗺 <span data-i18n="worlds">WORLDS</span></button>
+    </div>
+    <div id="scoreLegend" style="font-size:13px; font-weight:800; color:var(--gold); margin-top:8px; letter-spacing:.4px;">🍎 +50 &nbsp; 🍩 +110 &nbsp; 🪵 +150 &nbsp; 💎 +500</div>
+    <div id="menuStats" style="font-size:12px; color:var(--muted); margin-top:6px;"></div>
+  </div>
+</div>
+
+<!-- SKIN VAULT -->
+<div id="screenShop" class="overlay interactive hidden">
+  <div class="card">
+    <div class="top-bar">
+      <button class="icon-btn" id="shopBack">←</button>
+      <div style="font-weight:900; font-size:18px;" data-i18n="shop">BLADES</div>
+      <div class="pill"><span>🪙</span><span id="shopCoins">0</span></div>
+    </div>
+    <div id="skinGrid" class="skin-grid"></div>
+  </div>
+</div>
+
+<!-- WORLD SELECT -->
+<div id="screenWorlds" class="overlay interactive hidden">
+  <div class="card">
+    <div class="top-bar">
+      <button class="icon-btn" id="worldsBack">←</button>
+      <div style="font-weight:900; font-size:18px;" data-i18n="worlds">WORLDS</div>
+      <div style="width:40px;"></div>
+    </div>
+    <div id="worldList"></div>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="screenPause" class="overlay interactive hidden">
+  <div class="card" style="max-width:340px;">
+    <h2 style="margin-top:0;" data-i18n="paused">PAUSED</h2>
+    <button id="btnResume" class="btn" data-i18n="resume">RESUME</button>
+    <button id="btnPauseRestart" class="btn secondary" data-i18n="retry">TRY AGAIN</button>
+    <button id="btnPauseHome" class="btn secondary" data-i18n="home">HOME</button>
+  </div>
+</div>
+
+<!-- VICTORY -->
+<div id="screenWin" class="overlay interactive hidden">
+  <div class="card" style="max-width:380px;">
+    <div class="badge" id="winMultBadge">x5.0</div>
+    <h2 style="margin:4px 0 6px; font-size:28px;" data-i18n="win">PERFECT LANDING!</h2>
+    <div class="stat-box">
+      <div class="stat-item">
+        <div class="stat-label" data-i18n="score">SCORE</div>
+        <div class="stat-val" id="winScore">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label" data-i18n="coins">COINS</div>
+        <div class="stat-val" id="winCoins">+0</div>
+      </div>
+    </div>
+    <button id="btnNext" class="btn" data-i18n="next">NEXT BLOOM</button>
+    <div class="btn-row">
+      <button id="btnWinReplay" class="btn secondary" data-i18n="retry">TRY AGAIN</button>
+      <button id="btnWinHome" class="btn secondary" data-i18n="home">HOME</button>
+    </div>
+  </div>
+</div>
+
+<!-- DEFEAT -->
+<div id="screenLose" class="overlay interactive hidden">
+  <div class="card" style="max-width:380px;">
+    <div class="badge" id="loseModeBadge" style="background:rgba(255,94,153,0.2);color:#ff8cb8;">LEVEL 1</div>
+    <h2 style="margin:4px 0 6px; font-size:28px;" data-i18n="lose">BLADE SHATTERED</h2>
+    <div class="stat-box">
+      <div class="stat-item">
+        <div class="stat-label" id="loseStat1Label">PROGRESS</div>
+        <div class="stat-val" id="loseStat1Val">0%</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label" data-i18n="coins">COINS</div>
+        <div class="stat-val" id="loseCoins">+0</div>
+      </div>
+    </div>
+    <button id="btnRetry" class="btn" data-i18n="retry">TRY AGAIN</button>
+    <button id="btnLoseHome" class="btn secondary" data-i18n="home">HOME</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. I18N & CONFIG DATA
+     ========================================================= */
+  const I18N = {
+    en: {
+      play: "BLOOM SLICE",
+      endless: "ENDLESS",
+      daily: "DAILY TRIAL",
+      shop: "BLADES",
+      worlds: "WORLDS",
+      coins: "COINS",
+      level: "LEVEL",
+      world: "WORLD",
+      combo: "COMBO",
+      tapToFlip: "TAP TO FLIP",
+      win: "PERFECT LANDING!",
+      lose: "BLADE SHATTERED",
+      retry: "TRY AGAIN",
+      next: "NEXT BLOOM",
+      locked: "LOCKED",
+      select: "EQUIP",
+      equipped: "EQUIPPED",
+      paused: "PAUSED",
+      resume: "RESUME",
+      home: "HOME",
+      score: "SCORE",
+      progress: "PROGRESS",
+      best: "BEST",
+      sub: "MISSED FRUIT IS OK · LAND ON THE FINISH STEPS",
+      dailyDone: "DAILY CLEARED (2x)",
+      dailyReady: "2x COINS TODAY",
+      completeW6: "CLEAR W6"
+    },
+    zh: {
+      play: "开始绽放",
+      endless: "无尽模式",
+      daily: "每日挑战",
+      shop: "刀刃工坊",
+      worlds: "世界关卡",
+      coins: "金币",
+      level: "关卡",
+      world: "世界",
+      combo: "连击",
+      tapToFlip: "点击翻转飞刀",
+      win: "完美入木！",
+      lose: "刀刃碎裂",
+      retry: "重新挑战",
+      next: "下一关",
+      locked: "未解锁",
+      select: "装备",
+      equipped: "已装备",
+      paused: "已暂停",
+      resume: "继续游戏",
+      home: "返回主页",
+      score: "得分",
+      progress: "进度",
+      best: "最高分",
+      sub: "漏切没关系 · 落到终点台就过关",
+      dailyDone: "今日已完成 (2x)",
+      dailyReady: "今日双倍金币",
+      completeW6: "通关第六世界"
+    }
+  };
+
+  const WORLDS = [
+    {
+      id: 1, nameEn: "Orchard Dawn", nameZh: "果园破晓",
+      skyTop: "#2b1640", skyMid: "#6c2c66", skyBot: "#ff9a76",
+      hill1: "#3d1e4a", hill2: "#582859", ground: "#3b2316",
+      targets: ["apple", "orange", "watermelon", "pear"],
+      hazards: ["spike"], woodColor: "#8b5a2b", mult: 1.0
+    },
+    {
+      id: 2, nameEn: "Bamboo Kitchen", nameZh: "竹林厨房",
+      skyTop: "#102826", skyMid: "#1f5449", skyBot: "#87d69b",
+      hill1: "#143832", hill2: "#1d4e42", ground: "#2c3e2e",
+      targets: ["daikon", "carrot", "sushi", "bamboo"],
+      hazards: ["spike", "moving_spike"], woodColor: "#a68b5b", mult: 1.25
+    },
+    {
+      id: 3, nameEn: "Sugar Patisserie", nameZh: "甜点工坊",
+      skyTop: "#33163b", skyMid: "#7d356c", skyBot: "#ffc2d9",
+      hill1: "#4a1f4f", hill2: "#6b2d68", ground: "#4a2538",
+      targets: ["swissroll", "donut", "cake", "macaron"],
+      hazards: ["blink_candy", "spike"], woodColor: "#b87a56", mult: 1.5
+    },
+    {
+      id: 4, nameEn: "Carpenter Shed", nameZh: "木匠工棚",
+      skyTop: "#231a14", skyMid: "#5c3c24", skyBot: "#e0a96d",
+      hill1: "#382418", hill2: "#4d3120", ground: "#332014",
+      targets: ["pine", "pencil", "cedar"],
+      hazards: ["saw", "spike"], woodColor: "#9c6631", mult: 1.8
+    },
+    {
+      id: 5, nameEn: "Iron Foundry", nameZh: "铸铁熔炉",
+      skyTop: "#18151c", skyMid: "#472226", skyBot: "#e85d3c",
+      hill1: "#291c24", hill2: "#3b2328", ground: "#241e26",
+      targets: ["clay", "ingot", "rubber"],
+      hazards: ["anvil", "steam", "saw"], woodColor: "#6e4e3a", mult: 2.2
+    },
+    {
+      id: 6, nameEn: "Zen Sanctuary", nameZh: "禅意圣殿",
+      skyTop: "#0e1026", skyMid: "#2c2459", skyBot: "#c77dff",
+      hill1: "#1a173d", hill2: "#282152", ground: "#1f1a38",
+      targets: ["bonsai", "goldmelon", "lotus"],
+      hazards: ["pendulum", "void_rune", "saw"], woodColor: "#755248", mult: 2.6
+    }
+  ];
+
+  const SKINS = [
+    { id: "tanto", nameEn: "Novice Tanto", nameZh: "初学短刀", price: 0, blade: "#e8eef5", edge: "#ffffff", hilt: "#4a332d", trail: "#ffffff", style: "steel" },
+    { id: "sakura", nameEn: "Sakura Katana", nameZh: "樱花太刀", price: 500, blade: "#ffe4f0", edge: "#ff7eb3", hilt: "#802048", trail: "#ff8cc6", style: "sakura" },
+    { id: "cleaver", nameEn: "Chef Cleaver", nameZh: "名厨菜刀", price: 1200, blade: "#d6dce5", edge: "#fff2cc", hilt: "#8a4b24", trail: "#ffb347", style: "cleaver" },
+    { id: "kunai", nameEn: "Cyber Kunai", nameZh: "赛博苦无", price: 2500, blade: "#16243b", edge: "#00f5ff", hilt: "#0c1424", trail: "#00f5ff", style: "cyber" },
+    { id: "scimitar", nameEn: "Golden Scimitar", nameZh: "黄金弯刀", price: 4500, blade: "#ffd859", edge: "#fff8d6", hilt: "#8c4a00", trail: "#ffd859", style: "gold" },
+    { id: "feather", nameEn: "Feather Dagger", nameZh: "羽翼匕首", price: 7000, blade: "#f5faff", edge: "#d4f1ff", hilt: "#88a4c4", trail: "#e6f7ff", style: "feather" },
+    { id: "obsidian", nameEn: "Obsidian Edge", nameZh: "黑曜石刃", price: 10000, blade: "#1f122b", edge: "#c77dff", hilt: "#0d0814", trail: "#b5179e", style: "obsidian" },
+    { id: "prism", nameEn: "Rainbow Prism", nameZh: "彩虹棱镜", price: -1, blade: "#ffffff", edge: "#ffffff", hilt: "#2b2040", trail: "rainbow", style: "prism" }
+  ];
+
+  const TARGET_DEFS = {
+    apple: { r: 22, outer: "#e63946", inner: "#fff1d0", juice: "#ff5c6c", dense: false, shape: "circle" },
+    orange: { r: 23, outer: "#ff8c00", inner: "#ffd166", juice: "#ffa62b", dense: false, shape: "circle" },
+    watermelon: { r: 30, outer: "#2d6a4f", inner: "#ff4d6d", juice: "#ff4d6d", dense: false, shape: "circle" },
+    pear: { r: 22, outer: "#aacc00", inner: "#f4f9e9", juice: "#c7e83a", dense: false, shape: "circle" },
+    daikon: { r: 22, outer: "#f1faee", inner: "#ffffff", juice: "#dff6e8", dense: false, shape: "rect" },
+    carrot: { r: 20, outer: "#f77f00", inner: "#fcbf49", juice: "#ff9f1c", dense: false, shape: "rect" },
+    sushi: { r: 24, outer: "#1d2d44", inner: "#ffffff", juice: "#ff758f", dense: false, shape: "circle" },
+    bamboo: { r: 24, outer: "#52b788", inner: "#d8f3dc", juice: "#74c69d", dense: true, shape: "rect" },
+    swissroll: { r: 25, outer: "#e09f3e", inner: "#fff3b0", juice: "#ffe5ec", dense: false, shape: "circle" },
+    donut: { r: 24, outer: "#ff758f", inner: "#f4a261", juice: "#ff8fab", dense: false, shape: "circle" },
+    cake: { r: 27, outer: "#fff0f3", inner: "#ffb3c1", juice: "#ffccd5", dense: false, shape: "rect" },
+    macaron: { r: 21, outer: "#c77dff", inner: "#f8edeb", juice: "#e0aaff", dense: false, shape: "circle" },
+    pine: { r: 26, outer: "#b07d4f", inner: "#e6ccb2", juice: "#ddb892", dense: true, shape: "rect" },
+    pencil: { r: 20, outer: "#ffb703", inner: "#e9c46a", juice: "#ffd166", dense: true, shape: "rect" },
+    cedar: { r: 25, outer: "#9c6644", inner: "#ddb892", juice: "#c99a6b", dense: true, shape: "rect" },
+    clay: { r: 26, outer: "#bc6c25", inner: "#dda15e", juice: "#e09f67", dense: true, shape: "rect" },
+    ingot: { r: 25, outer: "#adb5bd", inner: "#dee2e6", juice: "#ced4da", dense: true, shape: "rect" },
+    rubber: { r: 24, outer: "#495057", inner: "#6c757d", juice: "#adb5bd", dense: true, shape: "rect" },
+    bonsai: { r: 26, outer: "#40916c", inner: "#b7e4c7", juice: "#74c69d", dense: true, shape: "circle" },
+    goldmelon: { r: 28, outer: "#ffd166", inner: "#fff3b0", juice: "#ffe66d", dense: false, shape: "circle" },
+    lotus: { r: 26, outer: "#ff70a6", inner: "#ffe5ec", juice: "#ff99c8", dense: false, shape: "circle" },
+    banana: { r: 24, outer: "#ffd60a", inner: "#fff3b0", juice: "#ffe66d", dense: false, shape: "circle" },
+    strawberry: { r: 22, outer: "#ef476f", inner: "#ffd6e0", juice: "#ff5c8a", dense: false, shape: "circle" },
+    burger: { r: 27, outer: "#e09f3e", inner: "#7f5539", juice: "#ffb703", dense: false, shape: "rect" },
+    pizza: { r: 27, outer: "#f4a261", inner: "#e63946", juice: "#ffd166", dense: false, shape: "circle" },
+    log: { r: 27, outer: "#8b5a2b", inner: "#e6ccb2", juice: "#ddb892", dense: true, shape: "circle" },
+    plank: { r: 26, outer: "#c68b4e", inner: "#e9cba7", juice: "#ddb892", dense: true, shape: "rect" },
+    diamond: { r: 24, outer: "#7bf1ff", inner: "#e0fbff", juice: "#a5f3fc", dense: true, shape: "gem" },
+    ruby: { r: 23, outer: "#e5383b", inner: "#ffb3c1", juice: "#ff5c6c", dense: true, shape: "gem" },
+    emerald: { r: 23, outer: "#06d6a0", inner: "#c8f7dc", juice: "#5eead4", dense: true, shape: "gem" },
+    sapphire: { r: 23, outer: "#4361ee", inner: "#b8c6ff", juice: "#7aa2ff", dense: true, shape: "gem" },
+    goldnugget: { r: 24, outer: "#ffb703", inner: "#ffe66d", juice: "#ffd859", dense: true, shape: "gem" }
+  };
+
+  // Category + value tiers: fruit is common/low, food & wood mid,
+  // gems are rare and worth chasing. Points/coins scale from here.
+  const TARGET_META = {
+    apple: ["fruit", 50, 2, "APPLE", "苹果"], orange: ["fruit", 60, 2, "ORANGE", "橙子"],
+    watermelon: ["fruit", 80, 3, "MELON", "西瓜"], pear: ["fruit", 60, 2, "PEAR", "梨"],
+    banana: ["fruit", 70, 3, "BANANA", "香蕉"], strawberry: ["fruit", 90, 3, "BERRY", "草莓"],
+    goldmelon: ["fruit", 250, 10, "GOLD MELON", "金瓜"], lotus: ["fruit", 150, 6, "LOTUS", "莲花"],
+    daikon: ["food", 70, 3, "RADISH", "萝卜"], carrot: ["food", 70, 3, "CARROT", "胡萝卜"],
+    sushi: ["food", 150, 6, "SUSHI", "寿司"], swissroll: ["food", 120, 5, "ROLL CAKE", "蛋糕卷"],
+    donut: ["food", 110, 5, "DONUT", "甜甜圈"], cake: ["food", 160, 7, "CAKE", "蛋糕"],
+    macaron: ["food", 130, 5, "MACARON", "马卡龙"], burger: ["food", 180, 8, "BURGER", "汉堡"],
+    pizza: ["food", 170, 7, "PIZZA", "披萨"],
+    bamboo: ["wood", 130, 5, "BAMBOO", "竹子"], pine: ["wood", 140, 5, "PINE", "松木"],
+    pencil: ["wood", 100, 4, "PENCIL", "铅笔"], cedar: ["wood", 160, 6, "CEDAR", "雪松"],
+    log: ["wood", 150, 6, "LOG", "原木"], plank: ["wood", 120, 5, "PLANK", "木板"],
+    clay: ["wood", 120, 5, "CLAY", "陶土"], ingot: ["gem", 220, 9, "INGOT", "金属锭"],
+    rubber: ["wood", 110, 4, "RUBBER", "橡胶"], bonsai: ["wood", 180, 7, "BONSAI", "盆景"],
+    diamond: ["gem", 500, 20, "DIAMOND", "钻石"], ruby: ["gem", 400, 16, "RUBY", "红宝石"],
+    emerald: ["gem", 350, 14, "EMERALD", "祖母绿"], sapphire: ["gem", 350, 14, "SAPPHIRE", "蓝宝石"],
+    goldnugget: ["gem", 300, 15, "GOLD", "金块"]
+  };
+  for (const [key, meta] of Object.entries(TARGET_META)) {
+    if (!TARGET_DEFS[key]) continue;
+    Object.assign(TARGET_DEFS[key], {
+      category: meta[0], points: meta[1], coins: meta[2],
+      labelEn: meta[3], labelZh: meta[4]
+    });
+  }
+
+  // Weighted pick: world theme stays dominant, but every run mixes in
+  // fruit / food / wood, with gems kept rare (~1 in 25).
+  function pickTargetType(rng, world) {
+    // Opening showcase so a new player immediately sees the value ladder.
+    const showcase = ["apple", "donut", "log", "diamond"];
+    if (targets.length < showcase.length && gameMode !== "endless") {
+      return showcase[targets.length];
+    }
+    let total = 0;
+    const entries = Object.keys(TARGET_DEFS).map(key => {
+      const def = TARGET_DEFS[key];
+      let w = world.targets.includes(key) ? 3.5 : 1;
+      if (def.category === "gem") w *= 0.32;
+      total += w;
+      return [key, w];
+    });
+    let roll = rng() * total;
+    for (const [key, w] of entries) {
+      roll -= w;
+      if (roll <= 0) return key;
+    }
+    return entries[entries.length - 1][0];
+  }
+
+  /* =========================================================
+     2. SAVE STATE (localStorage)
+     ========================================================= */
+  const SAVE_KEY = "blade_bloom_save_v1";
+  let save = {
+    coins: 0,
+    unlockedLevel: 1,
+    completedLevels: [],
+    skins: ["tanto"],
+    equippedSkin: "tanto",
+    lang: "en",
+    sound: true,
+    endlessBest: 0,
+    dailyCompletedDate: ""
+  };
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        save = Object.assign(save, parsed);
+      }
+    } catch (e) {}
+  }
+  function persistSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+  }
+  loadSave();
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /* =========================================================
+     3. PROCEDURAL WEB AUDIO
+     ========================================================= */
+  const AudioEngine = (() => {
+    let ctx = null;
+    function ensure() {
+      if (!save.sound) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+      return ctx;
+    }
+    function playSwoosh() {
+      const c = ensure(); if (!c) return;
+      const now = c.currentTime;
+      const buf = c.createBuffer(1, c.sampleRate * 0.14, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const src = c.createBufferSource(); src.buffer = buf;
+      const flt = c.createBiquadFilter(); flt.type = "bandpass";
+      flt.frequency.setValueAtTime(500, now);
+      flt.frequency.exponentialRampToValueAtTime(1800, now + 0.12);
+      flt.Q.value = 1.6;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      src.connect(flt); flt.connect(gain); gain.connect(c.destination);
+      src.start(now);
+    }
+    function playSlice(combo, dense, value = 100) {
+      const c = ensure(); if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      osc.type = dense ? "triangle" : "sine";
+      // Higher-value targets ring higher; gems get a bright chime.
+      const tier = value >= 300 ? 1.9 : value >= 150 ? 1.4 : value >= 100 ? 1.15 : 1.0;
+      const base = (dense ? 320 : 580) * tier * Math.pow(1.08, Math.min(combo, 10));
+      osc.frequency.setValueAtTime(base, now);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.9, now + 0.08);
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now); osc.stop(now + 0.12);
+    }
+    function playEmbed() {
+      const c = ensure(); if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now); osc.stop(now + 0.11);
+    }
+    function playBounce() {
+      const c = ensure(); if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.07);
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now); osc.stop(now + 0.09);
+    }
+    function playShatter() {
+      const c = ensure(); if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.35);
+      const g1 = c.createGain();
+      g1.gain.setValueAtTime(0.32, now);
+      g1.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(g1); g1.connect(c.destination);
+      osc.start(now); osc.stop(now + 0.37);
+
+      const buf = c.createBuffer(1, c.sampleRate * 0.25, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const src = c.createBufferSource(); src.buffer = buf;
+      const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
+      const g2 = c.createGain();
+      g2.gain.setValueAtTime(0.24, now);
+      g2.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      src.connect(hp); hp.connect(g2); g2.connect(c.destination);
+      src.start(now);
+    }
+    function playWin() {
+      const c = ensure(); if (!c) return;
+      const now = c.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+        const osc = c.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.075);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.18, now + idx * 0.075);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.075 + 0.28);
+        osc.connect(g); g.connect(c.destination);
+        osc.start(now + idx * 0.075); osc.stop(now + idx * 0.075 + 0.3);
+      });
+    }
+    return { ensure, playSwoosh, playSlice, playEmbed, playBounce, playShatter, playWin };
+  })();
+
+  /* =========================================================
+     4. SEEDED PRNG & LEVEL GENERATOR
+     ========================================================= */
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  /* =========================================================
+     5. CANVAS & VIEWPORT
+     ========================================================= */
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, DPR = 1;
+  const WORLD_FLOOR_Y = 460; // logical world floor Y
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 3);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  /* =========================================================
+     6. GAME STATE & PHYSICS CONSTANTS
+     ========================================================= */
+  // Scale: 48 px per meter
+  const PPM = 48;
+  const GRAVITY = 22.5 * PPM;
+  const JUMP_VY = -10.2 * PPM;
+  const JUMP_VX = 4.8 * PPM;
+  const UNSTICK_VY = -11.5 * PPM;
+  const JUMP_OMEGA = 14.5; // rad/s clockwise
+  const BLADE_HALF_LEN = 38; // pommel at -38, hilt at -14, tip at +38
+
+  let gameMode = "adventure"; // adventure | endless | daily
+  let currentLevel = 1;
+  let currentWorld = WORLDS[0];
+  let state = "menu"; // menu | playing | paused | win | lose | slowmo_lose
+  let score = 0;
+  let runCoins = 0;
+  let jumpCombo = 0;
+  let hitStop = 0;
+  let shakeTrauma = 0;
+  let slowmoTimer = 0;
+  let elapsed = 0;
+  let cameraX = 0;
+  let cameraY = 0;
+  let levelLength = 2600;
+  let finishEndX = 0; // x past the last finish step; crossing it always clears the level
+  let endlessGeneratedX = 0;
+  let endlessRng = mulberry32(12345);
+  let lastTapTime = 0;
+  let hasTappedOnce = false;
+
+  const blade = {
+    x: 120, y: 260, vx: 0, vy: 0, angle: -0.35, omega: 0,
+    embedded: true, shattered: false,
+    trail: []
+  };
+
+  let platforms = [];
+  let targets = [];
+  let hazards = [];
+  let finishSteps = [];
+  let halves = [];
+  let particles = [];
+  let floatTexts = [];
+  let bgPetals = [];
+
+  function initBgPetals() {
+    bgPetals = [];
+    for (let i = 0; i < 28; i++) {
+      bgPetals.push({
+        x: Math.random() * 1400, y: Math.random() * 700,
+        vx: -18 - Math.random() * 24, vy: 10 + Math.random() * 18,
+        size: 4 + Math.random() * 5, rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2
+      });
+    }
+  }
+  initBgPetals();
+
+  /* =========================================================
+     7. LEVEL CONSTRUCTION
+     ========================================================= */
+  function buildLevel(mode, lvl) {
+    gameMode = mode;
+    currentLevel = lvl;
+    const worldIdx = mode === "adventure"
+      ? Math.min(5, Math.floor((lvl - 1) / 5))
+      : mode === "daily"
+        ? (hashStr(todayStr()) % 6)
+        : 0;
+    currentWorld = WORLDS[worldIdx];
+
+    const seed = mode === "adventure"
+      ? lvl * 9973 + 1337
+      : mode === "daily"
+        ? hashStr("DAILY_" + todayStr())
+        : (Date.now() & 0xfffffff);
+    const rng = mulberry32(seed);
+    endlessRng = rng;
+
+    platforms = [];
+    targets = [];
+    hazards = [];
+    finishSteps = [];
+    halves = [];
+    particles = [];
+    floatTexts = [];
+
+    score = 0;
+    runCoins = 0;
+    jumpCombo = 0;
+    hitStop = 0;
+    shakeTrauma = 0;
+    slowmoTimer = 0;
+    elapsed = 0;
+    hasTappedOnce = false;
+
+    // Starting wood block
+    platforms.push({ x: 40, y: 310, w: 180, h: 40, isStart: true });
+    blade.x = 120;
+    blade.y = 278;
+    blade.vx = 0;
+    blade.vy = 0;
+    blade.angle = Math.PI * 0.48; // tip embedded downward
+    blade.omega = 0;
+    blade.embedded = true;
+    blade.shattered = false;
+    blade.trail = [];
+
+    if (mode === "endless") {
+      levelLength = 999999;
+      finishEndX = 0;
+      endlessGeneratedX = 280;
+      generateEndlessChunk(1800);
+    } else {
+      const segCount = mode === "daily" ? 13 : (8 + Math.min(10, Math.floor(lvl * 0.4)));
+      let cx = 290;
+      for (let i = 0; i < segCount; i++) {
+        cx = spawnSegment(cx, rng, currentWorld, mode === "daily" ? 0.65 : (lvl / 30));
+      }
+      finishEndX = buildFinishRamp(cx + 90);
+      levelLength = finishEndX;
+    }
+
+    cameraX = blade.x - W * 0.25;
+    cameraY = 0;
+    updateHud();
+    document.getElementById("tapHint").classList.remove("hidden");
+  }
+
+  function spawnSegment(startX, rng, world, diff) {
+    const gap = 140 + rng() * 90;
+    const x = startX + gap;
+    const platW = 140 + rng() * 110;
+    const platY = 260 + rng() * 120;
+
+    // Wood landing platform
+    platforms.push({ x, y: platY, w: platW, h: 34 });
+
+    // Mixed-value targets in two staggered rows above the platform.
+    // First segment is a 4-item showcase (fruit/food/wood/gem) placed
+    // inside the opening camera view.
+    const isShowcase = targets.length === 0 && gameMode !== "endless";
+    const tCount = isShowcase ? 4 : 2 + Math.floor(rng() * 3);
+    for (let k = 0; k < tCount; k++) {
+      const tType = pickTargetType(rng, world);
+      const def = TARGET_DEFS[tType];
+      const tx = isShowcase ? 172 + k * 55 : x - 55 + k * ((platW + 70) / Math.max(1, tCount - 1)) + rng() * 18;
+      const ty = isShowcase ? platY - 78 - (k % 2) * 78 : platY - 72 - (k % 2) * 72 - rng() * 34;
+      targets.push({
+        x: tx, y: ty, r: def.r, type: tType, def,
+        sliced: false, bobPhase: rng() * Math.PI * 2
+      });
+    }
+
+    // Hazards based on world & difficulty
+    if (rng() < 0.55 + diff * 0.35) {
+      const hType = world.hazards[Math.floor(rng() * world.hazards.length)];
+      const hx = x + platW * (0.25 + rng() * 0.55);
+      const hy = platY - 16;
+      if (hType === "spike") {
+        hazards.push({ type: "spike", x: hx, y: hy, r: 16 });
+      } else if (hType === "moving_spike") {
+        hazards.push({ type: "moving_spike", baseX: hx, baseY: platY - 110 - rng() * 60, x: hx, y: platY - 120, r: 17, amp: 50, speed: 2.2 + diff, phase: rng() * 6 });
+      } else if (hType === "blink_candy") {
+        hazards.push({ type: "blink_candy", x: hx, y: platY - 95, r: 18, phase: rng() * 6, period: 2.4 });
+      } else if (hType === "saw") {
+        hazards.push({ type: "saw", x: hx, y: platY - 105 - rng() * 45, r: 22, rot: 0 });
+      } else if (hType === "anvil") {
+        hazards.push({ type: "anvil", x: hx, y: platY - 18, r: 20 });
+      } else if (hType === "steam") {
+        hazards.push({ type: "steam", x: hx, y: platY - 80, r: 22, phase: rng() * 6 });
+      } else if (hType === "pendulum") {
+        hazards.push({ type: "pendulum", pivotX: hx, pivotY: platY - 210, len: 105, x: hx, y: platY - 105, r: 18, phase: rng() * 6, speed: 2.0 });
+      } else if (hType === "void_rune") {
+        hazards.push({ type: "void_rune", x: hx, y: platY - 115, r: 19, phase: rng() * 6 });
+      }
+    }
+
+    return x + platW;
+  }
+
+  function generateEndlessChunk(targetX) {
+    while (endlessGeneratedX < targetX) {
+      const distFactor = Math.min(1, endlessGeneratedX / 9000);
+      const wIdx = Math.min(5, Math.floor(endlessGeneratedX / 1600) % 6);
+      endlessGeneratedX = spawnSegment(endlessGeneratedX, endlessRng, WORLDS[wIdx], distFactor);
+    }
+  }
+
+  function buildFinishRamp(startX) {
+    const tiers = [
+      { mult: 1.5, color: "#52b788" },
+      { mult: 2.0, color: "#4cc9f0" },
+      { mult: 3.0, color: "#4895ef" },
+      { mult: 5.0, color: "#9b5de5" },
+      { mult: 10.0, color: "#f15bb5" },
+      { mult: 25.0, color: "#ff8c00" },
+      { mult: 50.0, color: "#ffd859" }
+    ];
+    let sx = startX;
+    let sy = 380;
+    tiers.forEach((t, i) => {
+      const w = i === tiers.length - 1 ? 74 : 96;
+      finishSteps.push({ x: sx, y: sy, w, h: 32, mult: t.mult, color: t.color });
+      sx += w + 8;
+      sy -= 34;
+    });
+    return sx - 8; // right edge of the last (highest) step
+  }
+
+  /* =========================================================
+     8. INPUT (SINGLE TAP / CLICK / SPACE + MULTI-TOUCH GUARD)
+     ========================================================= */
+  function triggerFlip() {
+    if (state !== "playing" || blade.shattered) return;
+    const now = performance.now();
+    if (now - lastTapTime < 95) return; // multi-touch / bounce suppression
+    lastTapTime = now;
+
+    AudioEngine.ensure();
+    AudioEngine.playSwoosh();
+
+    if (!hasTappedOnce) {
+      hasTappedOnce = true;
+      document.getElementById("tapHint").classList.add("hidden");
+    }
+
+    const wasEmbedded = blade.embedded;
+    blade.embedded = false;
+    blade.vy = wasEmbedded ? UNSTICK_VY : JUMP_VY;
+    blade.vx = JUMP_VX;
+    blade.omega = JUMP_OMEGA;
+    jumpCombo = 0;
+
+    // Skin-specific flip burst
+    const skin = getSkin();
+    if (skin.style === "sakura") {
+      spawnParticles(blade.x, blade.y, "#ff99c8", 6, "petal");
+    } else if (skin.style === "feather") {
+      spawnParticles(blade.x, blade.y, "#ffffff", 5, "petal");
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary === false) return; // ignore secondary fingers
+    triggerFlip();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" || e.code === "ArrowUp") {
+      e.preventDefault();
+      if (state === "playing") triggerFlip();
+    } else if (e.code === "Escape") {
+      if (state === "playing") togglePause(true);
+      else if (state === "paused") togglePause(false);
+    }
+  });
+
+  /* =========================================================
+     9. PARTICLES & VFX
+     ========================================================= */
+  function spawnParticles(x, y, color, count, kind = "drop") {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (kind === "petal" ? 50 : 120) + Math.random() * 210;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - (kind === "petal" ? 40 : 90),
+        size: kind === "petal" ? (4 + Math.random() * 4) : (3 + Math.random() * 5),
+        color,
+        life: 0,
+        maxLife: kind === "petal" ? 0.9 : 0.45,
+        kind,
+        rot: Math.random() * 6,
+        vrot: (Math.random() - 0.5) * 10
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color = "#ffd859") {
+    floatTexts.push({ x, y, text, color, life: 0, maxLife: 0.85 });
+  }
+
+  function getSkin() {
+    return SKINS.find(s => s.id === save.equippedSkin) || SKINS[0];
+  }
+
+  /* =========================================================
+     10. PHYSICS & COLLISION (SUB-STEPPED RAY SWEEP)
+     ========================================================= */
+  function getBladePoints(x, y, angle) {
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    return {
+      pommel: { x: x - ca * BLADE_HALF_LEN, y: y - sa * BLADE_HALF_LEN },
+      hilt:   { x: x - ca * 12,             y: y - sa * 12 },
+      tip:    { x: x + ca * BLADE_HALF_LEN, y: y + sa * BLADE_HALF_LEN }
+    };
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / l2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = x1 + t * dx, cy = y1 + t * dy;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  function pointInRect(px, py, r) {
+    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+  }
+
+  // Swept segment vs rect (slab method) so a fast tip cannot tunnel
+  // through a 32px finish step between substeps.
+  function segmentHitsRect(x1, y1, x2, y2, r, pad = 0) {
+    const minX = r.x - pad, maxX = r.x + r.w + pad;
+    const minY = r.y - pad, maxY = r.y + r.h + pad;
+    let t0 = 0, t1 = 1;
+    const dx = x2 - x1, dy = y2 - y1;
+    if (Math.abs(dx) < 1e-9) { if (x1 < minX || x1 > maxX) return false; }
+    else {
+      let ta = (minX - x1) / dx, tb = (maxX - x1) / dx;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+    if (Math.abs(dy) < 1e-9) { if (y1 < minY || y1 > maxY) return false; }
+    else {
+      let ta = (minY - y1) / dy, tb = (maxY - y1) / dy;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
+
+  function shatterBlade() {
+    if (blade.shattered) return;
+    blade.shattered = true;
+    blade.embedded = false;
+    state = "slowmo_lose";
+    slowmoTimer = 0.85;
+    shakeTrauma = 1.0;
+    AudioEngine.playShatter();
+    const skin = getSkin();
+    spawnParticles(blade.x, blade.y, skin.blade, 22, "shard");
+    spawnParticles(blade.x, blade.y, "#ff5e99", 18, "drop");
+  }
+
+  function updatePhysics(dt) {
+    elapsed += dt;
+
+    // Update dynamic hazards
+    for (const h of hazards) {
+      if (h.type === "moving_spike") {
+        h.y = h.baseY + Math.sin(elapsed * h.speed + h.phase) * h.amp;
+      } else if (h.type === "saw") {
+        h.rot += dt * 7;
+      } else if (h.type === "pendulum") {
+        const a = Math.sin(elapsed * h.speed + h.phase) * 0.85;
+        h.x = h.pivotX + Math.sin(a) * h.len;
+        h.y = h.pivotY + Math.cos(a) * h.len;
+      } else if (h.type === "void_rune") {
+        h.y += Math.sin(elapsed * 2.5 + h.phase) * 0.4;
+      }
+    }
+
+    if (blade.shattered || blade.embedded) return;
+
+    const SUBSTEPS = 4;
+    const sdt = dt / SUBSTEPS;
+
+    for (let s = 0; s < SUBSTEPS; s++) {
+      const prevTip = getBladePoints(blade.x, blade.y, blade.angle).tip;
+      blade.vy += GRAVITY * sdt;
+      blade.x += blade.vx * sdt;
+      blade.y += blade.vy * sdt;
+      blade.angle += blade.omega * sdt;
+
+      const pts = getBladePoints(blade.x, blade.y, blade.angle);
+
+      // 1) Check Targets (Sharp Edge Hilt -> Tip)
+      for (const t of targets) {
+        if (t.sliced) continue;
+        const ty = t.y + Math.sin(elapsed * 2.2 + t.bobPhase) * 6;
+        const d = distToSegment(t.x, ty, pts.hilt.x, pts.hilt.y, pts.tip.x, pts.tip.y);
+        if (d < t.r + 5) {
+          t.sliced = true;
+          jumpCombo++;
+          const comboMult = Math.min(5.0, 1.0 + (jumpCombo - 1) * 0.5);
+          const basePts = t.def.points || 100;
+          const ptsGain = Math.round(basePts * currentWorld.mult * comboMult);
+          score += ptsGain;
+          const coinGain = Math.max(2, Math.round((t.def.coins || 3) * comboMult));
+          runCoins += coinGain;
+
+          hitStop = t.def.dense ? 0.055 : 0.035;
+          shakeTrauma = Math.min(1, shakeTrauma + (t.def.dense ? 0.45 : 0.28));
+          AudioEngine.playSlice(jumpCombo, t.def.dense, basePts);
+
+          // Split into two tumbling halves
+          const nx = -Math.sin(blade.angle), ny = Math.cos(blade.angle);
+          halves.push(
+            { x: t.x, y: ty, vx: nx * 130 + blade.vx * 0.2, vy: ny * 130 - 110, rot: blade.angle, vrot: -6, r: t.r, def: t.def, side: 1, life: 0 },
+            { x: t.x, y: ty, vx: -nx * 130 + blade.vx * 0.2, vy: -ny * 130 - 110, rot: blade.angle, vrot: 6, r: t.r, def: t.def, side: -1, life: 0 }
+          );
+
+          const isGem = t.def.category === "gem";
+          spawnParticles(t.x, ty, t.def.juice, isGem ? 30 : (t.def.dense ? 12 : 22), "drop");
+          spawnParticles(t.x, ty, (isGem || comboMult >= 2) ? "#ffd859" : "#ff99c8", isGem ? 14 : 7, "petal");
+          const label = save.lang === "zh" ? (t.def.labelZh || "") : (t.def.labelEn || "");
+          addFloatText(t.x, ty - 24, `+${ptsGain} ${label}${comboMult > 1 ? ` x${comboMult.toFixed(1)}` : ""}`,
+            isGem ? "#7bf1ff" : (comboMult >= 2 ? "#ffd859" : "#ffffff"));
+          updateHud();
+        }
+      }
+
+      // 2) Check Hazards
+      for (const h of hazards) {
+        if (h.type === "blink_candy") {
+          const active = Math.sin(elapsed * (Math.PI * 2 / h.period) + h.phase) > -0.15;
+          if (!active) continue;
+        }
+        if (h.type === "steam") {
+          const active = Math.sin(elapsed * 2.4 + h.phase) > 0;
+          if (!active) continue;
+        }
+        const d = distToSegment(h.x, h.y, pts.pommel.x, pts.pommel.y, pts.tip.x, pts.tip.y);
+        if (d < h.r + 3) {
+          shatterBlade();
+          return;
+        }
+      }
+
+      // 3) Check Finish Multiplier Steps.
+      // Sliced/missed targets never gate the finish: landing on any
+      // step clears, and flying past the whole ramp (easy with mid-air
+      // taps resetting vy) also clears at the base multiplier instead
+      // of flipping forever in empty space past the level end.
+      for (const step of finishSteps) {
+        if (pointInRect(pts.tip.x, pts.tip.y, step) ||
+            segmentHitsRect(prevTip.x, prevTip.y, pts.tip.x, pts.tip.y, step, 4) ||
+            segmentHitsRect(pts.pommel.x, pts.pommel.y, pts.tip.x, pts.tip.y, step, 2)) {
+          blade.embedded = true;
+          blade.vx = 0; blade.vy = 0; blade.omega = 0;
+          AudioEngine.playEmbed();
+          triggerVictory(step.mult);
+          return;
+        }
+      }
+      if (finishSteps.length && finishEndX > 0 && blade.x >= finishEndX) {
+        blade.embedded = true;
+        blade.vx = 0; blade.vy = 0; blade.omega = 0;
+        AudioEngine.playEmbed();
+        triggerVictory(finishSteps[0].mult);
+        return;
+      }
+
+      // 4) Check Platforms (Tip embeds, Handle/Pommel bounces)
+      for (const p of platforms) {
+        if (pointInRect(pts.tip.x, pts.tip.y, p) && blade.vy > 0) {
+          blade.embedded = true;
+          blade.vx = 0; blade.vy = 0; blade.omega = 0;
+          jumpCombo = 0;
+          AudioEngine.playEmbed();
+          spawnParticles(pts.tip.x, pts.tip.y, "#ddb892", 8, "drop");
+          updateHud();
+          return;
+        }
+        if (pointInRect(pts.pommel.x, pts.pommel.y, p) && blade.vy > 0) {
+          blade.vy = -Math.abs(blade.vy) * 0.42;
+          blade.vx *= 0.65;
+          blade.omega = -blade.omega * 0.7;
+          blade.y -= 6;
+          AudioEngine.playBounce();
+        }
+      }
+
+      // 5) Abyss Fall
+      if (blade.y > WORLD_FLOOR_Y + 120) {
+        shatterBlade();
+        return;
+      }
+    }
+
+    // Record trail
+    const pts = getBladePoints(blade.x, blade.y, blade.angle);
+    blade.trail.push({ x: pts.tip.x, y: pts.tip.y, age: 0 });
+    if (blade.trail.length > 18) blade.trail.shift();
+
+    // Endless generation
+    if (gameMode === "endless") {
+      if (blade.x + 1400 > endlessGeneratedX) {
+        generateEndlessChunk(blade.x + 2200);
+      }
+      const wIdx = Math.min(5, Math.floor(Math.max(0, blade.x) / 1600) % 6);
+      currentWorld = WORLDS[wIdx];
+    }
+  }
+
+  /* =========================================================
+     11. WIN / LOSE FLOW
+     ========================================================= */
+  function triggerVictory(mult) {
+    if (state === "win" || state === "lose") return;
+    state = "win";
+    AudioEngine.playWin();
+    const isDaily = gameMode === "daily";
+    const dailyBonus = isDaily ? 2 : 1;
+    const totalScore = Math.round(score * mult);
+    const totalCoins = Math.round((runCoins + 20 * currentWorld.mult) * mult * dailyBonus);
+
+    save.coins += totalCoins;
+    if (gameMode === "adventure") {
+      if (!save.completedLevels.includes(currentLevel)) save.completedLevels.push(currentLevel);
+      if (currentLevel >= save.unlockedLevel && currentLevel < 30) save.unlockedLevel = currentLevel + 1;
+      if (currentLevel === 30 && !save.skins.includes("prism")) {
+        save.skins.push("prism");
+      }
+    } else if (isDaily) {
+      save.dailyCompletedDate = todayStr();
+    }
+    persistSave();
+
+    document.getElementById("winMultBadge").textContent = `x${mult.toFixed(1)}${isDaily ? " · 2x DAILY" : ""}`;
+    document.getElementById("winScore").textContent = totalScore;
+    document.getElementById("winCoins").textContent = `+${totalCoins}`;
+    document.getElementById("btnNext").style.display = (gameMode === "adventure" && currentLevel < 30) ? "inline-flex" : "none";
+    showScreen("screenWin");
+  }
+
+  function triggerDefeat() {
+    state = "lose";
+    const t = I18N[save.lang];
+    save.coins += runCoins;
+    if (gameMode === "endless" && score > save.endlessBest) {
+      save.endlessBest = score;
+    }
+    persistSave();
+
+    if (gameMode === "endless") {
+      document.getElementById("loseModeBadge").textContent = t.endless;
+      document.getElementById("loseStat1Label").textContent = t.score;
+      document.getElementById("loseStat1Val").textContent = score;
+    } else {
+      const pct = Math.min(99, Math.max(0, Math.round((blade.x / levelLength) * 100)));
+      document.getElementById("loseModeBadge").textContent = gameMode === "daily" ? t.daily : `${t.level} ${currentLevel}`;
+      document.getElementById("loseStat1Label").textContent = t.progress;
+      document.getElementById("loseStat1Val").textContent = `${pct}%`;
+    }
+    document.getElementById("loseCoins").textContent = `+${runCoins}`;
+    showScreen("screenLose");
+  }
+
+  /* =========================================================
+     12. RENDERING
+     ========================================================= */
+  function drawBackground() {
+    const w = currentWorld;
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, w.skyTop);
+    grad.addColorStop(0.55, w.skyMid);
+    grad.addColorStop(1, w.skyBot);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Glowing sun / moon
+    ctx.save();
+    const sunX = W * 0.78 - (cameraX * 0.02) % (W * 0.4);
+    const sunY = H * 0.24;
+    const sg = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 110);
+    sg.addColorStop(0, "rgba(255,245,220,0.85)");
+    sg.addColorStop(0.35, "rgba(255,190,150,0.28)");
+    sg.addColorStop(1, "rgba(255,190,150,0)");
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(sunX, sunY, 110, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Parallax hills
+    drawHills(w.hill1, 0.12, H * 0.68, 70, 0.003);
+    drawHills(w.hill2, 0.25, H * 0.78, 55, 0.005);
+
+    // Ambient floating petals
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 200, 225, 0.45)";
+    for (const p of bgPetals) {
+      ctx.save();
+      ctx.translate(p.x % (W + 60), p.y % (H + 60));
+      ctx.rotate(p.rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawHills(color, parallax, baseY, amp, freq) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 40; x += 32) {
+      const wx = x + cameraX * parallax;
+      const y = baseY + Math.sin(wx * freq) * amp + Math.cos(wx * freq * 0.5) * (amp * 0.5);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawBladeShape(c, skin, scale = 1) {
+    c.save();
+    c.scale(scale, scale);
+
+    // Handle / Pommel (-38 to -12)
+    c.fillStyle = skin.hilt;
+    c.beginPath();
+    c.roundRect(-38, -4.5, 26, 9, 3);
+    c.fill();
+
+    // Guard
+    c.fillStyle = "#ffd859";
+    c.fillRect(-14, -9, 5, 18);
+
+    // Blade body (-10 to +38)
+    let bladeFill = skin.blade;
+    if (skin.style === "prism") {
+      const g = c.createLinearGradient(-10, -8, 38, 8);
+      g.addColorStop(0, `hsl(${(elapsed * 180) % 360}, 90%, 70%)`);
+      g.addColorStop(0.5, `hsl(${(elapsed * 180 + 120) % 360}, 90%, 75%)`);
+      g.addColorStop(1, `hsl(${(elapsed * 180 + 240) % 360}, 90%, 70%)`);
+      bladeFill = g;
+    }
+    c.fillStyle = bladeFill;
+    c.beginPath();
+    if (skin.style === "cleaver") {
+      c.moveTo(-10, -8); c.lineTo(34, -8); c.lineTo(36, 12); c.lineTo(-10, 11);
+    } else if (skin.style === "scimitar") {
+      c.moveTo(-10, -5); c.quadraticCurveTo(18, -11, 38, -1); c.quadraticCurveTo(18, 10, -10, 6);
+    } else {
+      c.moveTo(-10, -6); c.lineTo(26, -5); c.lineTo(38, 0); c.lineTo(26, 6); c.lineTo(-10, 6);
+    }
+    c.closePath();
+    c.fill();
+
+    // Sharp gleaming edge
+    c.strokeStyle = skin.edge;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(-9, 5);
+    c.lineTo(37, 0);
+    c.stroke();
+
+    c.restore();
+  }
+
+  // Recognizable hand-drawn target art per category, so fruit / food /
+  // wood / gems read at a glance instead of plain circles.
+  function drawTargetShape(t) {
+    const r = t.r, d = t.def, type = t.type;
+    const circle = (x, y, rad, fill) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+    };
+    const leaf = (x, y, s = 1) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.5); ctx.scale(s, s);
+      ctx.fillStyle = "#52b788";
+      ctx.beginPath(); ctx.ellipse(7, -3, 9, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    };
+    const stem = () => {
+      ctx.strokeStyle = "#6f4518"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.82); ctx.quadraticCurveTo(3, -r - 4, 7, -r - 7); ctx.stroke();
+      leaf(4, -r - 4);
+    };
+
+    if (d.category === "gem") {
+      // Faceted gem with glow + sparkle
+      ctx.save();
+      ctx.shadowColor = d.outer; ctx.shadowBlur = 18 + Math.sin(elapsed * 5 + t.bobPhase) * 6;
+      ctx.fillStyle = d.outer;
+      ctx.beginPath();
+      ctx.moveTo(-r, -r * 0.45); ctx.lineTo(-r * 0.45, -r); ctx.lineTo(r * 0.45, -r);
+      ctx.lineTo(r, -r * 0.45); ctx.lineTo(0, r); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = d.inner;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.45, -r); ctx.lineTo(r * 0.45, -r); ctx.lineTo(r * 0.28, -r * 0.4);
+      ctx.lineTo(-r * 0.28, -r * 0.4); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r, -r * 0.45); ctx.lineTo(r, -r * 0.45);
+      ctx.moveTo(-r * 0.28, -r * 0.4); ctx.lineTo(0, r);
+      ctx.moveTo(r * 0.28, -r * 0.4); ctx.lineTo(0, r);
+      ctx.stroke();
+      const tw = 0.6 + 0.4 * Math.sin(elapsed * 6 + t.bobPhase * 3);
+      ctx.fillStyle = `rgba(255,255,255,${tw})`;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.55, -r * 1.25); ctx.lineTo(r * 0.68, -r * 0.92); ctx.lineTo(r * 0.95, -r * 0.85);
+      ctx.lineTo(r * 0.68, -r * 0.72); ctx.lineTo(r * 0.55, -r * 0.45); ctx.lineTo(r * 0.42, -r * 0.72);
+      ctx.lineTo(r * 0.18, -r * 0.85); ctx.lineTo(r * 0.42, -r * 0.92); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (type === "watermelon" || type === "goldmelon") {
+      circle(0, 0, r, d.outer);
+      ctx.strokeStyle = type === "goldmelon" ? "#e09f3e" : "#1b4332"; ctx.lineWidth = 5;
+      for (const off of [-0.55, 0, 0.55]) {
+        ctx.beginPath(); ctx.ellipse(off * r, 0, r * 0.34, r * 0.96, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      circle(0, 0, r * 0.62, d.inner);
+      ctx.fillStyle = "#2b2d42";
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2;
+        ctx.beginPath(); ctx.ellipse(Math.cos(a) * r * 0.34, Math.sin(a) * r * 0.34, 2.4, 3.6, a, 0, Math.PI * 2); ctx.fill();
+      }
+      stem(); return;
+    }
+    if (type === "banana") {
+      ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = r * 0.62; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(0, -r * 0.55, r * 0.95, Math.PI * 0.15, Math.PI * 0.9); ctx.stroke();
+      ctx.strokeStyle = "#e9c46a"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, -r * 0.55, r * 0.95, Math.PI * 0.2, Math.PI * 0.85); ctx.stroke();
+      return;
+    }
+    if (type === "strawberry") {
+      ctx.fillStyle = d.outer;
+      ctx.beginPath();
+      ctx.moveTo(0, r); ctx.quadraticCurveTo(-r * 1.05, r * 0.1, -r * 0.72, -r * 0.62);
+      ctx.quadraticCurveTo(0, -r * 0.95, r * 0.72, -r * 0.62);
+      ctx.quadraticCurveTo(r * 1.05, r * 0.1, 0, r); ctx.fill();
+      ctx.fillStyle = "#ffe5ec";
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, rad = r * (0.25 + (i % 3) * 0.22);
+        circle(Math.cos(a) * rad, Math.sin(a) * rad * 0.8, 2, "#ffe5ec");
+      }
+      leaf(-6, -r * 0.8); leaf(6, -r * 0.85, 0.85);
+      return;
+    }
+    if (d.category === "fruit") { // apple / orange / pear / lotus
+      if (type === "pear") {
+        circle(0, r * 0.28, r * 0.82, d.outer);
+        circle(0, -r * 0.42, r * 0.52, d.outer);
+      } else if (type === "lotus") {
+        for (let i = -2; i <= 2; i++) {
+          ctx.save(); ctx.rotate(i * 0.42);
+          ctx.fillStyle = i === 0 ? "#ff99c8" : d.outer;
+          ctx.beginPath(); ctx.ellipse(0, -r * 0.45, r * 0.36, r * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        circle(0, r * 0.25, r * 0.3, "#ffd859");
+        return;
+      } else {
+        circle(0, 0, r, d.outer);
+        circle(0, 0, r * 0.72, d.inner);
+        if (type === "orange") {
+          ctx.strokeStyle = "#ffb703"; ctx.lineWidth = 3;
+          for (let i = 0; i < 6; i++) {
+            const a = i / 6 * Math.PI * 2;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7); ctx.stroke();
+          }
+        }
+      }
+      circle(-r * 0.32, -r * 0.36, r * 0.16, "rgba(255,255,255,0.55)");
+      stem(); return;
+    }
+
+    if (type === "donut") {
+      circle(0, 0, r, "#e9b872");
+      circle(0, -2, r * 0.86, d.outer);
+      circle(0, 0, r * 0.34, "#3b2316");
+      const cols = ["#fff", "#ffd859", "#7bf1ff", "#06d6a0"];
+      for (let i = 0; i < 12; i++) {
+        const a = i * 2.39, rad = r * (0.5 + (i % 3) * 0.14);
+        ctx.save(); ctx.translate(Math.cos(a) * rad, Math.sin(a) * rad - 2); ctx.rotate(a);
+        ctx.fillStyle = cols[i % 4]; ctx.fillRect(-4, -1.4, 8, 2.8); ctx.restore();
+      }
+      return;
+    }
+    if (type === "burger") {
+      ctx.fillStyle = "#e09f3e";
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.42, r, r * 0.52, 0, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillRect(-r, -r * 0.42, r * 2, 5);
+      ctx.fillStyle = "#52b788"; ctx.fillRect(-r * 1.02, -r * 0.18, r * 2.04, 7);
+      ctx.fillStyle = "#ffb703"; ctx.fillRect(-r * 0.95, -r * 0.02, r * 1.9, 6);
+      ctx.fillStyle = "#7f5539"; ctx.beginPath(); ctx.roundRect(-r, r * 0.12, r * 2, r * 0.34, 7); ctx.fill();
+      ctx.fillStyle = "#e09f3e"; ctx.beginPath(); ctx.roundRect(-r, r * 0.5, r * 2, r * 0.36, 8); ctx.fill();
+      ctx.fillStyle = "#fff3b0";
+      for (const [x, y] of [[-12, -16], [2, -20], [13, -14], [-4, -11]]) {
+        ctx.beginPath(); ctx.ellipse(x, y, 3, 1.8, 0.5, 0, Math.PI * 2); ctx.fill();
+      }
+      return;
+    }
+    if (type === "pizza") {
+      ctx.fillStyle = "#e9b872";
+      ctx.beginPath(); ctx.moveTo(-r, -r * 0.8); ctx.lineTo(r, -r * 0.8); ctx.lineTo(0, r); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath(); ctx.moveTo(-r * 0.82, -r * 0.58); ctx.lineTo(r * 0.82, -r * 0.58); ctx.lineTo(0, r * 0.78); ctx.closePath(); ctx.fill();
+      for (const [x, y] of [[-11, -12], [10, -8], [0, 8]]) circle(x, y, 6.5, "#c1121f");
+      return;
+    }
+    if (type === "sushi") {
+      circle(0, 0, r, "#1d2d44"); circle(0, 0, r * 0.8, "#ffffff");
+      circle(0, 0, r * 0.42, "#ff758f"); circle(0, 0, r * 0.2, "#ffb3c1");
+      return;
+    }
+    if (type === "cake" || type === "swissroll" || type === "macaron") {
+      if (type === "swissroll") {
+        circle(0, 0, r, d.outer); circle(0, 0, r * 0.74, d.inner);
+        ctx.strokeStyle = "#bc6c25"; ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 5; a += 0.25) {
+          const rad = 2 + a * 2.1, x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+          ctx[a === 0 ? "moveTo" : "lineTo"](x, y);
+        }
+        ctx.stroke(); return;
+      }
+      if (type === "macaron") {
+        ctx.fillStyle = d.outer;
+        ctx.beginPath(); ctx.ellipse(0, -r * 0.3, r, r * 0.5, 0, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, r * 0.3, r, r * 0.5, 0, 0, Math.PI); ctx.fill();
+        ctx.fillStyle = "#fff8f0"; ctx.fillRect(-r, -4, r * 2, 8);
+        return;
+      }
+      ctx.fillStyle = "#fff0f3"; ctx.beginPath(); ctx.roundRect(-r, -r * 0.25, r * 2, r * 0.95, 6); ctx.fill();
+      ctx.fillStyle = "#ff8fab"; ctx.fillRect(-r, -r * 0.25, r * 2, 9);
+      ctx.fillStyle = "#ffb3c1"; ctx.fillRect(-r, r * 0.18, r * 2, 7);
+      circle(0, -r * 0.48, 8, "#e63946"); leaf(5, -r * 0.62, 0.7);
+      return;
+    }
+    if (type === "carrot" || type === "daikon") {
+      ctx.fillStyle = d.outer;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, -r * 0.55); ctx.lineTo(r * 0.62, -r * 0.55); ctx.lineTo(0, r); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = type === "carrot" ? "#d96c00" : "#cfe8d8"; ctx.lineWidth = 3;
+      for (const y of [-0.2, 0.12, 0.42]) {
+        ctx.beginPath(); ctx.moveTo(-r * (0.5 - y * 0.4), r * y); ctx.lineTo(r * (0.5 - y * 0.4), r * y); ctx.stroke();
+      }
+      leaf(-5, -r * 0.72); leaf(6, -r * 0.78, 0.9);
+      return;
+    }
+
+    if (d.category === "wood") {
+      if (type === "log" || type === "pine" || type === "cedar" || type === "bonsai") {
+        circle(0, 0, r, d.outer);
+        for (const f of [0.78, 0.55, 0.32]) {
+          ctx.strokeStyle = f === 0.55 ? "#a4713d" : d.inner; ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.arc(0, 0, r * f, 0, Math.PI * 2); ctx.stroke();
+        }
+        circle(0, 0, 3.5, "#8b5a2b");
+        if (type === "bonsai") { leaf(-8, -r - 2, 1.2); leaf(9, -r - 5, 1.1); }
+        return;
+      }
+      if (type === "bamboo") {
+        ctx.fillStyle = d.outer;
+        ctx.beginPath(); ctx.roundRect(-r * 0.55, -r, r * 1.1, r * 2, 9); ctx.fill();
+        ctx.fillStyle = "#2d6a4f";
+        for (const y of [-0.45, 0, 0.45]) ctx.fillRect(-r * 0.55, r * y - 3, r * 1.1, 6);
+        leaf(r * 0.5, -r * 0.8);
+        return;
+      }
+      if (type === "pencil") {
+        ctx.save(); ctx.rotate(0.7);
+        ctx.fillStyle = "#ffb703"; ctx.fillRect(-8, -r, 16, r * 1.55);
+        ctx.fillStyle = "#f4e1c1";
+        ctx.beginPath(); ctx.moveTo(-8, r * 0.55); ctx.lineTo(8, r * 0.55); ctx.lineTo(0, r + 4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#2b2d42";
+        ctx.beginPath(); ctx.moveTo(-3, r * 0.82); ctx.lineTo(3, r * 0.82); ctx.lineTo(0, r + 4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#ff8fab"; ctx.fillRect(-8, -r, 16, 8);
+        ctx.restore(); return;
+      }
+      // plank / clay / rubber: board with grain lines
+      ctx.fillStyle = d.outer;
+      ctx.beginPath(); ctx.roundRect(-r, -r * 0.72, r * 2, r * 1.44, 6); ctx.fill();
+      ctx.strokeStyle = "rgba(90,55,20,0.55)"; ctx.lineWidth = 3;
+      for (const y of [-0.38, 0, 0.38]) {
+        ctx.beginPath();
+        ctx.moveTo(-r + 5, r * y);
+        ctx.quadraticCurveTo(0, r * y + 5, r - 5, r * y);
+        ctx.stroke();
+      }
+      circle(-r + 9, -r * 0.5, 2.6, "#5a3714"); circle(r - 9, r * 0.5, 2.6, "#5a3714");
+      return;
+    }
+
+    // Fallback
+    circle(0, 0, r, d.outer);
+    circle(0, 0, r * 0.72, d.inner);
+  }
+
+  function drawWorld() {
+    ctx.save();
+    // Vertical centering so logical Y=0..480 fits nicely on any screen
+    const scaleY = Math.min(1.15, Math.max(0.75, H / 540));
+    const offsetY = H - WORLD_FLOOR_Y * scaleY - 30;
+
+    // Screen shake
+    let sx = 0, sy = 0;
+    if (shakeTrauma > 0.01) {
+      const mag = shakeTrauma * shakeTrauma * 14;
+      sx = Math.sin(elapsed * 150) * mag;
+      sy = Math.cos(elapsed * 170) * mag;
+    }
+
+    ctx.translate(sx, offsetY + sy);
+    ctx.scale(scaleY, scaleY);
+    ctx.translate(-cameraX, 0);
+
+    // 1. Platforms
+    for (const p of platforms) {
+      if (p.x + p.w < cameraX - 100 || p.x > cameraX + W / scaleY + 120) continue;
+      // Wood plank
+      ctx.fillStyle = currentWorld.woodColor;
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, 8);
+      ctx.fill();
+      // Top highlight
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.fillRect(p.x + 4, p.y + 3, p.w - 8, 5);
+      // Pillar
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(p.x + 14, p.y + p.h, p.w - 28, 300);
+    }
+
+    // 2. Finish Multiplier Ramp
+    for (const s of finishSteps) {
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.roundRect(s.x, s.y, s.w, s.h, 8);
+      ctx.fill();
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillRect(s.x + 8, s.y + s.h, s.w - 16, 400);
+      ctx.fillStyle = "#160d24";
+      ctx.font = "900 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`x${s.mult}`, s.x + s.w / 2, s.y + 21);
+    }
+
+    // 3. Targets
+    for (const t of targets) {
+      if (t.sliced) continue;
+      if (t.x < cameraX - 80 || t.x > cameraX + W / scaleY + 80) continue;
+      const ty = t.y + Math.sin(elapsed * 2.2 + t.bobPhase) * 6;
+      ctx.save();
+      ctx.translate(t.x, ty);
+      drawTargetShape(t);
+      // Value badge on high-value targets so the ladder is obvious
+      if ((t.def.points || 0) >= 150) {
+        const txt = "+" + t.def.points;
+        ctx.font = "900 12px sans-serif";
+        const tw = ctx.measureText(txt).width + 12;
+        ctx.fillStyle = t.def.category === "gem" ? "rgba(10,60,80,0.82)" : "rgba(60,35,5,0.82)";
+        ctx.beginPath(); ctx.roundRect(-tw / 2, -t.r - 26, tw, 18, 9); ctx.fill();
+        ctx.fillStyle = t.def.category === "gem" ? "#7bf1ff" : "#ffd859";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(txt, 0, -t.r - 16.5);
+        ctx.textBaseline = "alphabetic";
+      }
+      ctx.restore();
+    }
+
+    // 4. Sliced Halves
+    for (const h of halves) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.rot);
+      ctx.globalAlpha = Math.max(0, 1 - h.life / 1.1);
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r, h.side > 0 ? 0 : Math.PI, h.side > 0 ? Math.PI : Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = h.def.outer;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 0.74, h.side > 0 ? 0 : Math.PI, h.side > 0 ? Math.PI : Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = h.def.inner;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Hazards (Pink!)
+    for (const h of hazards) {
+      if (h.x < cameraX - 100 || h.x > cameraX + W / scaleY + 100) continue;
+      ctx.save();
+      if (h.type === "pendulum") {
+        ctx.strokeStyle = "rgba(255, 110, 175, 0.55)";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(h.pivotX, h.pivotY); ctx.lineTo(h.x, h.y); ctx.stroke();
+      }
+      ctx.translate(h.x, h.y);
+
+      let alpha = 1;
+      if (h.type === "blink_candy") {
+        const active = Math.sin(elapsed * (Math.PI * 2 / h.period) + h.phase) > -0.15;
+        alpha = active ? 1 : 0.22;
+      } else if (h.type === "steam") {
+        const active = Math.sin(elapsed * 2.4 + h.phase) > 0;
+        alpha = active ? 0.9 : 0.18;
+      }
+      ctx.globalAlpha = alpha;
+
+      // Pink glow
+      ctx.shadowColor = "#ff2e88";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#ff2e88";
+
+      if (h.type === "saw") {
+        ctx.rotate(h.rot);
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          const rad = i % 2 === 0 ? h.r + 4 : h.r - 5;
+          ctx[i === 0 ? "moveTo" : "lineTo"](Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#ffd6e7";
+        ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+      } else if (h.type === "anvil") {
+        ctx.fillStyle = "#ff2e88";
+        ctx.beginPath(); ctx.roundRect(-20, -14, 40, 28, 5); ctx.fill();
+        ctx.fillStyle = "#2b1629";
+        ctx.fillRect(-14, -8, 28, 16);
+      } else {
+        // Spiky pink star / hazard
+        ctx.beginPath();
+        const spikes = 8;
+        for (let i = 0; i < spikes * 2; i++) {
+          const a = (i / (spikes * 2)) * Math.PI * 2;
+          const rad = i % 2 === 0 ? h.r + 3 : h.r * 0.52;
+          ctx[i === 0 ? "moveTo" : "lineTo"](Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#ffe5f1";
+        ctx.beginPath(); ctx.arc(0, 0, h.r * 0.28, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 6. Blade Trail & Blade
+    const skin = getSkin();
+    if (!blade.shattered && blade.trail.length > 1) {
+      ctx.save();
+      ctx.lineCap = "round";
+      for (let i = 1; i < blade.trail.length; i++) {
+        const p0 = blade.trail[i - 1], p1 = blade.trail[i];
+        const ratio = i / blade.trail.length;
+        ctx.strokeStyle = skin.trail === "rainbow"
+          ? `hsl(${(elapsed * 240 + i * 18) % 360}, 95%, 65%)`
+          : skin.trail;
+        ctx.globalAlpha = ratio * 0.55;
+        ctx.lineWidth = ratio * 9;
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (!blade.shattered) {
+      ctx.save();
+      ctx.translate(blade.x, blade.y);
+      ctx.rotate(blade.angle);
+      drawBladeShape(ctx, skin, 1);
+      ctx.restore();
+    }
+
+    // 7. Particles
+    for (const p of particles) {
+      const a = Math.max(0, 1 - p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      if (p.kind === "petal") {
+        ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      }
+      ctx.restore();
+    }
+
+    // 8. Floating score texts
+    for (const ft of floatTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - ft.life / ft.maxLife);
+      ctx.font = "900 18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = ft.color;
+      ctx.strokeStyle = "rgba(0,0,0,0.6)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /* =========================================================
+     13. MAIN LOOP
+     ========================================================= */
+  let lastTime = performance.now();
+  function loop(now) {
+    const rawDt = Math.min(0.04, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Ambient petals always drift
+    for (const p of bgPetals) {
+      p.x += p.vx * rawDt;
+      p.y += p.vy * rawDt;
+      p.rot += p.vrot * rawDt;
+      if (p.x < -40) p.x += W + 80;
+      if (p.y > H + 40) p.y -= H + 80;
+    }
+
+    if (state === "playing" || state === "slowmo_lose") {
+      const timeScale = state === "slowmo_lose" ? 0.25 : 1.0;
+      const dt = rawDt * timeScale;
+
+      if (hitStop > 0) {
+        hitStop -= rawDt;
+      } else {
+        updatePhysics(dt);
+      }
+
+      if (state === "slowmo_lose") {
+        slowmoTimer -= rawDt;
+        if (slowmoTimer <= 0) triggerDefeat();
+      }
+
+      // Update halves, particles, float texts
+      for (let i = halves.length - 1; i >= 0; i--) {
+        const h = halves[i];
+        h.life += dt;
+        h.vy += GRAVITY * 0.65 * dt;
+        h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vrot * dt;
+        if (h.life > 1.2) halves.splice(i, 1);
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        p.vy += (p.kind === "petal" ? 120 : GRAVITY * 0.5) * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vrot * dt;
+        if (p.life >= p.maxLife) particles.splice(i, 1);
+      }
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i];
+        ft.life += dt;
+        ft.y -= 42 * dt;
+        if (ft.life >= ft.maxLife) floatTexts.splice(i, 1);
+      }
+
+      shakeTrauma = Math.max(0, shakeTrauma - rawDt * 2.4);
+
+      // Smooth camera follow
+      const targetCamX = blade.x - Math.min(260, W * 0.28);
+      cameraX += (targetCamX - cameraX) * Math.min(1, rawDt * 7.5);
+
+      // Progress bar
+      if (gameMode !== "endless") {
+        const pct = Math.min(100, Math.max(0, (blade.x / levelLength) * 100));
+        document.getElementById("progressFill").style.width = pct + "%";
+      }
+    }
+
+    drawBackground();
+    if (state !== "menu") drawWorld();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* =========================================================
+     14. UI / SCREENS / I18N
+     ========================================================= */
+  const SCREENS = ["screenStart", "screenShop", "screenWorlds", "screenPause", "screenWin", "screenLose"];
+  function showScreen(id) {
+    SCREENS.forEach(s => {
+      document.getElementById(s).classList.toggle("hidden", s !== id);
+    });
+    const inGame = id === null;
+    document.getElementById("hud").classList.toggle("hidden", !inGame);
+    if (!inGame) document.getElementById("tapHint").classList.add("hidden");
+    refreshMenuInfo();
+  }
+
+  function applyI18n() {
+    const t = I18N[save.lang];
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const k = el.getAttribute("data-i18n");
+      if (t[k]) el.textContent = t[k];
+    });
+    document.getElementById("menuSub").textContent = t.sub;
+    document.getElementById("tapHint").textContent = t.tapToFlip;
+    document.getElementById("btnLang").textContent = save.lang === "en" ? "EN / 中" : "中 / EN";
+    refreshMenuInfo();
+  }
+
+  function refreshMenuInfo() {
+    const t = I18N[save.lang];
+    document.getElementById("menuCoins").textContent = save.coins;
+    document.getElementById("shopCoins").textContent = save.coins;
+    const dailyCleared = save.dailyCompletedDate === todayStr();
+    document.getElementById("menuStats").textContent =
+      `${t.level} ${save.unlockedLevel}/30 · ${t.endless} ${t.best}: ${save.endlessBest} · ${dailyCleared ? t.dailyDone : t.dailyReady}`;
+    const sIcon = save.sound ? "🔊" : "🔇";
+    document.getElementById("btnSound").textContent = sIcon;
+    document.getElementById("menuSound").textContent = sIcon;
+  }
+
+  function updateHud() {
+    const t = I18N[save.lang];
+    document.getElementById("hudScore").textContent = score;
+    document.getElementById("hudCoins").textContent = save.coins + runCoins;
+    const comboEl = document.getElementById("hudCombo");
+    if (jumpCombo >= 2) {
+      const m = Math.min(5.0, 1.0 + (jumpCombo - 1) * 0.5);
+      comboEl.textContent = `${t.combo} x${m.toFixed(1)}`;
+    } else {
+      comboEl.textContent = "";
+    }
+    const wName = save.lang === "zh" ? currentWorld.nameZh : currentWorld.nameEn;
+    const tag = gameMode === "endless"
+      ? `${t.endless} · ${wName}`
+      : gameMode === "daily"
+        ? `${t.daily} · ${wName}`
+        : `${t.world} ${currentWorld.id} · ${t.level} ${currentLevel}`;
+    document.getElementById("hudLevelTag").textContent = tag;
+    document.getElementById("progressWrap").style.display = gameMode === "endless" ? "none" : "block";
+  }
+
+  function startRun(mode, lvl) {
+    state = "playing";
+    buildLevel(mode, lvl);
+    showScreen(null);
+  }
+
+  function togglePause(pause) {
+    if (pause && state === "playing") {
+      state = "paused";
+      showScreen("screenPause");
+    } else if (!pause && state === "paused") {
+      state = "playing";
+      showScreen(null);
+    }
+  }
+
+  function renderShop() {
+    const t = I18N[save.lang];
+    const grid = document.getElementById("skinGrid");
+    grid.innerHTML = "";
+    SKINS.forEach(skin => {
+      const owned = save.skins.includes(skin.id);
+      const equipped = save.equippedSkin === skin.id;
+      const card = document.createElement("div");
+      card.className = "skin-card" + (equipped ? " equipped" : "");
+
+      const cv = document.createElement("canvas");
+      cv.width = 220; cv.height = 128;
+      const c2 = cv.getContext("2d");
+      c2.translate(110, 64);
+      c2.rotate(-0.22);
+      drawBladeShape(c2, skin, 2.0);
+
+      const name = document.createElement("div");
+      name.className = "skin-name";
+      name.textContent = save.lang === "zh" ? skin.nameZh : skin.nameEn;
+
+      const btn = document.createElement("button");
+      if (equipped) {
+        btn.className = "skin-btn equipped";
+        btn.textContent = t.equipped;
+      } else if (owned) {
+        btn.className = "skin-btn owned";
+        btn.textContent = t.select;
+        btn.onclick = () => { save.equippedSkin = skin.id; persistSave(); renderShop(); };
+      } else if (skin.price < 0) {
+        btn.className = "skin-btn locked";
+        btn.textContent = t.completeW6;
+      } else {
+        const canBuy = save.coins >= skin.price;
+        btn.className = "skin-btn" + (canBuy ? "" : " locked");
+        btn.textContent = `🪙 ${skin.price}`;
+        if (canBuy) {
+          btn.onclick = () => {
+            save.coins -= skin.price;
+            save.skins.push(skin.id);
+            save.equippedSkin = skin.id;
+            persistSave();
+            renderShop();
+            refreshMenuInfo();
+          };
+        }
+      }
+
+      card.append(cv, name, btn);
+      grid.appendChild(card);
+    });
+  }
+
+  function renderWorlds() {
+    const t = I18N[save.lang];
+    const wrap = document.getElementById("worldList");
+    wrap.innerHTML = "";
+    WORLDS.forEach((w, wi) => {
+      const blk = document.createElement("div");
+      blk.className = "world-block";
+      const title = document.createElement("div");
+      title.className = "world-title";
+      title.innerHTML = `<span>${t.world} ${w.id}: ${save.lang === "zh" ? w.nameZh : w.nameEn}</span><span style="color:var(--gold)">x${w.mult}</span>`;
+      const grid = document.createElement("div");
+      grid.className = "lvl-grid";
+      for (let i = 1; i <= 5; i++) {
+        const lvl = wi * 5 + i;
+        const b = document.createElement("button");
+        const done = save.completedLevels.includes(lvl);
+        b.className = "lvl-btn" + (done ? " done" : "");
+        b.textContent = lvl;
+        b.disabled = lvl > save.unlockedLevel;
+        b.onclick = () => startRun("adventure", lvl);
+        grid.appendChild(b);
+      }
+      blk.append(title, grid);
+      wrap.appendChild(blk);
+    });
+  }
+
+  // Wire buttons
+  document.getElementById("btnPlay").onclick = () => startRun("adventure", save.unlockedLevel);
+  document.getElementById("btnEndless").onclick = () => startRun("endless", 1);
+  document.getElementById("btnDaily").onclick = () => startRun("daily", 1);
+  document.getElementById("btnShop").onclick = () => { renderShop(); showScreen("screenShop"); };
+  document.getElementById("btnWorlds").onclick = () => { renderWorlds(); showScreen("screenWorlds"); };
+  document.getElementById("shopBack").onclick = () => showScreen("screenStart");
+  document.getElementById("worldsBack").onclick = () => showScreen("screenStart");
+  document.getElementById("btnPause").onclick = () => togglePause(true);
+  document.getElementById("btnResume").onclick = () => togglePause(false);
+  document.getElementById("btnPauseRestart").onclick = () => startRun(gameMode, currentLevel);
+  document.getElementById("btnPauseHome").onclick = () => { state = "menu"; showScreen("screenStart"); };
+  document.getElementById("btnNext").onclick = () => startRun("adventure", Math.min(30, currentLevel + 1));
+  document.getElementById("btnWinReplay").onclick = () => startRun(gameMode, currentLevel);
+  document.getElementById("btnWinHome").onclick = () => { state = "menu"; showScreen("screenStart"); };
+  document.getElementById("btnRetry").onclick = () => startRun(gameMode, currentLevel);
+  document.getElementById("btnLoseHome").onclick = () => { state = "menu"; showScreen("screenStart"); };
+
+  document.getElementById("btnLang").onclick = () => {
+    save.lang = save.lang === "en" ? "zh" : "en";
+    persistSave();
+    applyI18n();
+  };
+  function toggleSound() {
+    save.sound = !save.sound;
+    persistSave();
+    refreshMenuInfo();
+  }
+  document.getElementById("btnSound").onclick = toggleSound;
+  document.getElementById("menuSound").onclick = toggleSound;
+
+  applyI18n();
+  showScreen("screenStart");
+})();
+</script>
+</body>
+</html>
